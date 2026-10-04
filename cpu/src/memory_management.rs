@@ -62,9 +62,10 @@ impl ProcessMemory {
         Ok(u16::from_be_bytes(*word))
     }
     pub fn fetch_pc_value(&mut self) -> Result<u8, ErrorCode> {
-        let pc = self.registers.read_program_counter();
-        self.registers.write_program_counter(pc + 1);
-        self.read_memory_byte(pc)
+        let old_pc = self.registers.read_program_counter();
+        let next_pc = old_pc.checked_add(1).ok_or(SegmentationFault)?;
+        self.registers.write_program_counter(next_pc);
+        self.read_memory_byte(old_pc)
     }
 }
 
@@ -101,6 +102,9 @@ mod tests {
         let fetched = memory.fetch_pc_value()?;
         assert_eq!(fetched, 0x76);
         assert_eq!(memory.registers.read_program_counter(), 0x0101);
+
+        memory.registers.write_program_counter(0xffff);
+        assert_eq!(memory.fetch_pc_value(), Err(SegmentationFault));
         Ok(())
     }
 
