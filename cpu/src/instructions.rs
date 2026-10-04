@@ -51,6 +51,8 @@ impl TryFrom<u8> for InstructionType {
     }
 }
 
+// NOTE: This conversion is used strictly for testing/dev utility and never in production paths;
+// runtime performance and hash map allocations here are intentionally acceptable.
 impl From<InstructionType> for u8 {
     fn from(instruction: InstructionType) -> Self {
         match instruction {
