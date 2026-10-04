@@ -1,6 +1,6 @@
 use crate::errors::ErrorCode;
 use crate::errors::ErrorCode::SegmentationFault;
-use crate::registers::{Registers, WordRegisterName};
+use crate::registers::{Registers};
 
 pub struct ProcessMemory {
     pub registers: Registers,

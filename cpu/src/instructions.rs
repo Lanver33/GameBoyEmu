@@ -21,6 +21,13 @@ static IMMEDIATE_BYTE_LD_INSTRUCTIONS: Map<u8, ByteRegisterName> = phf_map! {
     0x2E => ByteRegisterName::L,
 };
 
+static IMMEDIATE_WORD_LD_INSTRUCTIONS: Map<u8, WordRegisterName> = phf_map! {
+    0x01_u8 => WordRegisterName::BC,
+    0x11 => WordRegisterName::DE,
+    0x21 => WordRegisterName::HL,
+    0x31 => WordRegisterName::SP,
+};
+
 static LOAD_POINTER_HL: u8 = 0x36;
 
 impl TryFrom<u8> for InstructionType {
@@ -32,9 +39,15 @@ impl TryFrom<u8> for InstructionType {
                 *IMMEDIATE_BYTE_LD_INSTRUCTIONS.get(&value).unwrap(),
             ));
         }
-        if value == LOAD_POINTER_HL {
-            Ok(InstructionType::LoadPointerHL)
+        if IMMEDIATE_WORD_LD_INSTRUCTIONS.contains_key(&value) {
+            return Ok(InstructionType::ImmediateWordLoad(
+                *IMMEDIATE_WORD_LD_INSTRUCTIONS.get(&value).unwrap(),
+            ));
         }
+        if value == LOAD_POINTER_HL {
+            return Ok(InstructionType::LoadPointerHL);
+        }
+        Err(ErrorCode::UnknownInstruction(value))
     }
 }
 
@@ -49,12 +62,13 @@ impl From<InstructionType> for u8 {
                 *reverse_map_byte_ld.get(&register).unwrap() // will never fail
             }
             InstructionType::LoadPointerHL => 0x36,
-            InstructionType::ImmediateWordLoad(register) => match register {
-                WordRegisterName::SP => 0x31,
-                WordRegisterName::BC => 0x01,
-                WordRegisterName::DE => 0x11,
-                WordRegisterName::HL => 0x21,
-            },
+            InstructionType::ImmediateWordLoad(register) => {
+                let reverse_map_word_ld: HashMap<WordRegisterName, u8> = IMMEDIATE_WORD_LD_INSTRUCTIONS
+                    .into_iter()
+                    .map(|(&k, &v)| (v, k))
+                    .collect();
+                *reverse_map_word_ld.get(&register).unwrap() // will never fail
+            }
         }
     }
 }
@@ -84,6 +98,18 @@ pub fn execute_instruction(process_state: &mut ProcessMemory) -> Result<(), Erro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_unknown_instruction() -> Result<(), ErrorCode> {
+        let mut state = ProcessMemory::default();
+        state.write_memory_byte(0, 0xff)?;
+        assert_eq!(
+            execute_instruction(&mut state),
+            Err(ErrorCode::UnknownInstruction(0xFF))
+        );
+        Ok(())
+    }
+
     #[test]
     fn test_try_from_u8_immediate_loads() {
         assert_eq!(
@@ -113,6 +139,22 @@ mod tests {
         assert_eq!(
             InstructionType::try_from(0x2E),
             Ok(InstructionType::ImmediateByteLoad(ByteRegisterName::L))
+        );
+        assert_eq!(
+            InstructionType::try_from(0x01),
+            Ok(InstructionType::ImmediateWordLoad(WordRegisterName::BC))
+        );
+        assert_eq!(
+            InstructionType::try_from(0x11),
+            Ok(InstructionType::ImmediateWordLoad(WordRegisterName::DE))
+        );
+        assert_eq!(
+            InstructionType::try_from(0x21),
+            Ok(InstructionType::ImmediateWordLoad(WordRegisterName::HL))
+        );
+        assert_eq!(
+            InstructionType::try_from(0x31),
+            Ok(InstructionType::ImmediateWordLoad(WordRegisterName::SP))
         );
     }
 
@@ -167,17 +209,22 @@ mod tests {
             0x2E
         );
         assert_eq!(u8::from(InstructionType::LoadPointerHL), 0x36);
-    }
-
-    #[test]
-    fn test_fail_instruction() -> Result<(), ErrorCode> {
-        let mut state = ProcessMemory::default();
-        state.write_memory_byte(0, 0xff)?;
         assert_eq!(
-            execute_instruction(&mut state),
-            Err(ErrorCode::UnknownInstruction(0xFF))
+            u8::from(InstructionType::ImmediateWordLoad(WordRegisterName::BC)),
+            0x01
         );
-        Ok(())
+        assert_eq!(
+            u8::from(InstructionType::ImmediateWordLoad(WordRegisterName::DE)),
+            0x11
+        );
+        assert_eq!(
+            u8::from(InstructionType::ImmediateWordLoad(WordRegisterName::HL)),
+            0x21
+        );
+        assert_eq!(
+            u8::from(InstructionType::ImmediateWordLoad(WordRegisterName::SP)),
+            0x31
+        );
     }
 
     #[test]
@@ -232,13 +279,14 @@ mod tests {
             (WordRegisterName::SP, 0x7887),
         ];
 
-        for (i, (reg, val)) in test_cases.into_iter().enumerate() {
-            let pc = (i * 2) as u16;
-            state.write_memory_byte(pc, InstructionType::ImmediateWordLoad(reg).into())?;
-            state.write_memory_word(pc, 0x1234)?;
+        for (reg, val) in test_cases.into_iter() {
+            let pc = state.registers.read_program_counter();
+            let instruction_byte = InstructionType::ImmediateWordLoad(reg).into();
+            state.write_memory_byte(pc, instruction_byte)?;
+            state.write_memory_word(pc + 1, val)?;
             execute_instruction(&mut state)?;
             assert_eq!(state.registers.read_word(reg), val);
-            assert_eq!(state.registers.read_program_counter(), pc + 2);
+            assert_eq!(state.registers.read_program_counter(), pc + 3);
         }
 
         Ok(())
