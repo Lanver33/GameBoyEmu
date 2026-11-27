@@ -10,7 +10,7 @@ pub fn execute_instruction(process_state: &mut ProcessMemory) -> Result<(), Erro
             let value = process_state.fetch_pc_value()?;
             process_state.registers.write_byte(register, value);
         }
-        InstructionType::LoadPointerHL => {
+        InstructionType::LoadByteToPointerHL => {
             let pointer: u16 = process_state.registers.read_word(WordRegisterName::HL);
             let value = process_state.fetch_pc_value()?;
             process_state.write_memory_byte(pointer, value)?;
@@ -101,7 +101,7 @@ mod tests {
         let mut state = ProcessMemory::default();
         state.registers.write_word(WordRegisterName::HL, 0xC000);
 
-        state.write_memory_byte(0, InstructionType::LoadPointerHL.into())?;
+        state.write_memory_byte(0, InstructionType::LoadByteToPointerHL.into())?;
         state.write_memory_byte(1, 0x42)?;
         execute_instruction(&mut state)?;
 

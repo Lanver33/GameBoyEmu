@@ -7,4 +7,5 @@ edition = "2024"
 members = ["cpu"]
 
 [dependencies]
+anyhow = "1.0.104"
 cpu = { path = "cpu" }
